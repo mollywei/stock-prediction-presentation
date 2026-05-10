@@ -1,0 +1,1034 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>台股社群情緒預測系統 — 專案說明</title>
+<style>
+  :root {
+    --blue:   #2563eb;
+    --green:  #16a34a;
+    --red:    #dc2626;
+    --yellow: #ca8a04;
+    --purple: #7c3aed;
+    --teal:   #0d9488;
+    --orange: #ea580c;
+    --gray:   #64748b;
+    --bg:     #f8fafc;
+    --card:   #ffffff;
+    --border: #e2e8f0;
+    --text:   #1e293b;
+    --muted:  #64748b;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: 'Segoe UI', 'PingFang TC', 'Microsoft JhengHei', sans-serif;
+         background: var(--bg); color: var(--text); line-height: 1.6; }
+
+  /* ── Nav ── */
+  nav {
+    position: sticky; top: 0; z-index: 100;
+    background: #1e293b; color: #fff;
+    padding: 0 2rem; display: flex; align-items: center; gap: 1.5rem;
+    height: 52px; box-shadow: 0 2px 8px rgba(0,0,0,.3);
+    overflow-x: auto; white-space: nowrap;
+  }
+  nav .logo { font-weight: 700; font-size: 1rem; color: #60a5fa; flex-shrink: 0; }
+  nav a { color: #cbd5e1; text-decoration: none; font-size: .82rem;
+          padding: .25rem .6rem; border-radius: 4px; transition: background .2s; flex-shrink: 0; }
+  nav a:hover { background: rgba(255,255,255,.1); color: #fff; }
+
+  /* ── Layout ── */
+  .container { max-width: 1100px; margin: 0 auto; padding: 2rem 1.5rem; }
+
+  /* ── Hero ── */
+  .hero {
+    background: linear-gradient(135deg, #1e3a5f 0%, #1e293b 50%, #0f172a 100%);
+    color: #fff; padding: 4rem 2rem; text-align: center;
+  }
+  .hero h1 { font-size: 2.2rem; font-weight: 800; margin-bottom: .5rem; }
+  .hero .subtitle { font-size: 1.05rem; color: #94a3b8; margin-bottom: 1.5rem; }
+  .hero .badges { display: flex; justify-content: center; gap: .75rem; flex-wrap: wrap; }
+  .badge { background: rgba(255,255,255,.1); border: 1px solid rgba(255,255,255,.2);
+           color: #e2e8f0; padding: .3rem .8rem; border-radius: 999px; font-size: .78rem; }
+
+  /* ── Section titles ── */
+  .section { margin-bottom: 3rem; }
+  .section-title {
+    font-size: 1.5rem; font-weight: 700; margin-bottom: 1.25rem;
+    padding-bottom: .5rem; border-bottom: 3px solid var(--blue);
+    display: flex; align-items: center; gap: .5rem;
+  }
+  .section-title .icon { font-size: 1.3rem; }
+
+  /* ── Cards ── */
+  .card {
+    background: var(--card); border: 1px solid var(--border);
+    border-radius: 12px; padding: 1.5rem; margin-bottom: 1rem;
+    box-shadow: 0 1px 4px rgba(0,0,0,.06);
+  }
+  .card h3 { font-size: 1.05rem; font-weight: 700; margin-bottom: .75rem; }
+
+  /* ── Grid ── */
+  .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
+  .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1rem; }
+  .grid-4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 1rem; }
+  @media(max-width: 768px) {
+    .grid-2, .grid-3, .grid-4 { grid-template-columns: 1fr; }
+  }
+
+  /* ── Stage pipeline ── */
+  .pipeline {
+    display: flex; align-items: stretch; gap: 0;
+    margin-bottom: 2rem; overflow-x: auto;
+  }
+  .pipe-step {
+    flex: 1; min-width: 160px;
+    background: var(--card); border: 1px solid var(--border);
+    padding: 1rem .75rem; text-align: center;
+    position: relative; font-size: .83rem;
+  }
+  .pipe-step:not(:last-child)::after {
+    content: '▶'; position: absolute; right: -14px; top: 50%; transform: translateY(-50%);
+    color: var(--blue); font-size: 1.1rem; z-index: 1;
+  }
+  .pipe-step .num { font-size: 1.5rem; font-weight: 800; color: var(--blue); }
+  .pipe-step .label { font-weight: 600; margin: .25rem 0; }
+  .pipe-step .sub { color: var(--muted); font-size: .75rem; }
+
+  /* ── Stage block ── */
+  .stage-header {
+    display: flex; align-items: center; gap: 1rem;
+    background: linear-gradient(90deg, var(--stage-color, #2563eb) 0%, transparent 100%);
+    border-radius: 8px 8px 0 0; padding: 1rem 1.25rem; color: #fff;
+    margin-bottom: 0;
+  }
+  .stage-header .stage-num {
+    font-size: 2rem; font-weight: 900; opacity: .9;
+  }
+  .stage-header .stage-info h2 { font-size: 1.15rem; font-weight: 700; }
+  .stage-header .stage-info p { font-size: .82rem; opacity: .85; }
+  .stage-body {
+    background: var(--card); border: 1px solid var(--border);
+    border-top: none; border-radius: 0 0 12px 12px;
+    padding: 1.5rem; margin-bottom: 2rem;
+  }
+
+  /* ── Tables ── */
+  table { width: 100%; border-collapse: collapse; font-size: .85rem; }
+  th { background: #f1f5f9; color: var(--text); font-weight: 600;
+       padding: .6rem .75rem; text-align: left; border: 1px solid var(--border); }
+  td { padding: .55rem .75rem; border: 1px solid var(--border); }
+  tr:nth-child(even) td { background: #f8fafc; }
+  .highlight-row td { background: #dbeafe !important; font-weight: 600; }
+  .best { color: var(--green); font-weight: 700; }
+  .warn { color: var(--red); }
+
+  /* ── Stat boxes ── */
+  .stat-box {
+    background: var(--card); border: 1px solid var(--border);
+    border-radius: 10px; padding: 1rem; text-align: center;
+  }
+  .stat-box .val { font-size: 1.8rem; font-weight: 800; }
+  .stat-box .lbl { font-size: .78rem; color: var(--muted); margin-top: .2rem; }
+
+  /* ── Code ── */
+  .code-block {
+    background: #1e293b; color: #e2e8f0; border-radius: 8px;
+    padding: 1rem 1.25rem; font-family: 'Consolas', monospace; font-size: .82rem;
+    overflow-x: auto; margin: .75rem 0;
+  }
+  .code-block .kw { color: #93c5fd; }
+  .code-block .val { color: #86efac; }
+  .code-block .cmt { color: #6b7280; }
+
+  /* ── Formula ── */
+  .formula {
+    background: #fefce8; border: 1px solid #fef08a; border-radius: 8px;
+    padding: .75rem 1.25rem; font-family: 'Consolas', monospace; font-size: .9rem;
+    color: #713f12; margin: .75rem 0;
+  }
+
+  /* ── Tags ── */
+  .tag { display: inline-block; padding: .15rem .55rem; border-radius: 4px;
+         font-size: .75rem; font-weight: 600; margin: .1rem; }
+  .tag-blue { background: #dbeafe; color: #1d4ed8; }
+  .tag-green { background: #dcfce7; color: #15803d; }
+  .tag-red { background: #fee2e2; color: #b91c1c; }
+  .tag-yellow { background: #fef9c3; color: #92400e; }
+  .tag-purple { background: #ede9fe; color: #6d28d9; }
+  .tag-gray { background: #f1f5f9; color: #475569; }
+
+  /* ── Step list ── */
+  .step-list { counter-reset: step; list-style: none; }
+  .step-list li {
+    counter-increment: step; position: relative;
+    padding: .6rem .75rem .6rem 2.8rem; margin-bottom: .4rem;
+    background: #f8fafc; border-radius: 6px; font-size: .87rem;
+  }
+  .step-list li::before {
+    content: counter(step); position: absolute; left: .6rem; top: 50%;
+    transform: translateY(-50%);
+    background: var(--blue); color: #fff; border-radius: 50%;
+    width: 1.5rem; height: 1.5rem; display: flex; align-items: center;
+    justify-content: center; font-size: .72rem; font-weight: 700;
+    line-height: 1.5rem; text-align: center;
+  }
+
+  /* ── Progress bar ── */
+  .progress-wrap { background: #e2e8f0; border-radius: 999px; height: 10px; margin: .4rem 0; }
+  .progress-bar { height: 100%; border-radius: 999px; }
+
+  /* ── Flow diagram ── */
+  .flow { display: flex; flex-direction: column; gap: .5rem; }
+  .flow-item {
+    display: flex; align-items: center; gap: .75rem;
+    padding: .6rem 1rem; background: #f8fafc; border-radius: 8px;
+    border-left: 4px solid var(--item-color, #2563eb); font-size: .85rem;
+  }
+  .flow-arrow { text-align: center; color: var(--blue); font-size: 1.2rem; }
+
+  /* ── Keyword table ── */
+  .kw-row-bullish td:first-child { color: var(--green); font-weight: 600; }
+  .kw-row-bearish td:first-child { color: var(--red); font-weight: 600; }
+
+  /* ── Info box ── */
+  .info-box {
+    border-radius: 8px; padding: .85rem 1.1rem; margin: .75rem 0; font-size: .87rem;
+  }
+  .info-box.blue { background: #eff6ff; border-left: 4px solid #2563eb; }
+  .info-box.green { background: #f0fdf4; border-left: 4px solid #16a34a; }
+  .info-box.yellow { background: #fffbeb; border-left: 4px solid #ca8a04; }
+  .info-box.red { background: #fef2f2; border-left: 4px solid #dc2626; }
+
+  /* ── Chart bars (CSS only) ── */
+  .bar-chart { display: flex; flex-direction: column; gap: .5rem; }
+  .bar-row { display: flex; align-items: center; gap: .75rem; font-size: .83rem; }
+  .bar-label { width: 110px; flex-shrink: 0; font-weight: 600; }
+  .bar-track { flex: 1; background: #e2e8f0; border-radius: 4px; height: 22px; }
+  .bar-fill { height: 100%; border-radius: 4px; display: flex; align-items: center;
+              padding-left: .4rem; color: #fff; font-size: .75rem; font-weight: 700;
+              transition: width .8s ease; }
+  .bar-val { width: 60px; text-align: right; font-weight: 700; }
+
+  footer { text-align: center; color: var(--muted); font-size: .8rem;
+           padding: 2rem; border-top: 1px solid var(--border); margin-top: 2rem; }
+</style>
+</head>
+<body>
+
+<!-- ══════════ NAV ══════════ -->
+<nav>
+  <span class="logo">📈 台股情緒預測</span>
+  <a href="#overview">專案概覽</a>
+  <a href="#stage1">Stage 1</a>
+  <a href="#stage2">Stage 2</a>
+  <a href="#stage3">Stage 3</a>
+  <a href="#stage4">Stage 4</a>
+  <a href="#stage5">Stage 5</a>
+  <a href="#results">執行成果</a>
+  <a href="#findings">發現</a>
+</nav>
+
+<!-- ══════════ HERO ══════════ -->
+<div class="hero">
+  <h1>台股社群情緒預測系統</h1>
+  <p class="subtitle">利用 PTT / Dcard / Mobile01 / Yahoo Finance 文章，預測台灣上市股票 n 日後漲跌方向</p>
+  <div class="badges">
+    <span class="badge">🐍 Python</span>
+    <span class="badge">🐋 Docker + MySQL</span>
+    <span class="badge">🤖 CKIP NLP</span>
+    <span class="badge">📊 TF-IDF + Chi²</span>
+    <span class="badge">🌲 5 種分類器 + 集成</span>
+    <span class="badge">🔄 Rolling Backtest</span>
+    <span class="badge">📅 2023-03 ~ 2025-02</span>
+  </div>
+</div>
+
+<div class="container">
+
+<!-- ══════════ OVERVIEW ══════════ -->
+<div id="overview" class="section" style="margin-top:2rem;">
+  <div class="section-title"><span class="icon">🗺️</span>專案概覽</div>
+
+  <!-- Pipeline -->
+  <div class="pipeline">
+    <div class="pipe-step">
+      <div class="num">1</div>
+      <div class="label">環境建置</div>
+      <div class="sub">Docker + MySQL</div>
+    </div>
+    <div class="pipe-step">
+      <div class="num">2</div>
+      <div class="label">選股標記</div>
+      <div class="sub">漲跌標籤</div>
+    </div>
+    <div class="pipe-step">
+      <div class="num">3</div>
+      <div class="label">特徵萃取</div>
+      <div class="sub">CKIP → TF-IDF → Chi²</div>
+    </div>
+    <div class="pipe-step">
+      <div class="num">4</div>
+      <div class="label">分類訓練</div>
+      <div class="sub">5 模型 + 集成</div>
+    </div>
+    <div class="pipe-step">
+      <div class="num">5</div>
+      <div class="label">滾動回測</div>
+      <div class="sub">不出手機制</div>
+    </div>
+  </div>
+
+  <!-- Data summary -->
+  <div class="grid-4">
+    <div class="stat-box">
+      <div class="val" style="color:#2563eb">1,125,134</div>
+      <div class="lbl">社群文章總數<br>(stock_text)</div>
+    </div>
+    <div class="stat-box">
+      <div class="val" style="color:#16a34a">877,699</div>
+      <div class="lbl">股價紀錄筆數<br>(stock_prices)</div>
+    </div>
+    <div class="stat-box">
+      <div class="val" style="color:#7c3aed">92,391</div>
+      <div class="lbl">有效標記文章<br>(article_labels)</div>
+    </div>
+    <div class="stat-box">
+      <div class="val" style="color:#ea580c">2,000</div>
+      <div class="lbl">Chi² 關鍵特徵<br>(feature dim)</div>
+    </div>
+  </div>
+
+  <!-- DB Schema -->
+  <div class="card" style="margin-top:1rem;">
+    <h3>📦 資料庫 Schema（bda2026）</h3>
+    <table>
+      <thead><tr><th>資料表</th><th>筆數</th><th>說明</th><th>來源</th></tr></thead>
+      <tbody>
+        <tr><td><code>companies</code></td><td>1,932</td><td>台灣上市公司主資料（代號 / 全名 / 簡稱）</td><td>手動匯入</td></tr>
+        <tr><td><code>stock_prices</code></td><td>877,699</td><td>每日收盤價（2023-03 ~ 2025-02）</td><td>手動匯入</td></tr>
+        <tr><td><code>income_stmt</code></td><td>14,968</td><td>季財報（2023Q1 ~ 2024Q4）</td><td>手動匯入</td></tr>
+        <tr><td><code>stock_text</code></td><td>1,125,134</td><td>PTT / Dcard / Mobile01 / Yahoo Finance 文章</td><td>手動匯入</td></tr>
+        <tr><td><code>article_labels</code></td><td>92,391</td><td>文章–股票配對 + 漲跌標籤（Stage 2 產生）</td><td>stage2_label.py</td></tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<!-- ══════════ STAGE 1 ══════════ -->
+<div id="stage1" class="section">
+  <div class="stage-header" style="--stage-color:#0d9488;">
+    <div class="stage-num">01</div>
+    <div class="stage-info">
+      <h2>環境建置 — Docker + MySQL</h2>
+      <p>建立可重現的實驗環境，隔離資料庫服務</p>
+    </div>
+  </div>
+  <div class="stage-body">
+    <div class="grid-2">
+      <div>
+        <h3>🐋 Docker Compose 服務</h3>
+        <div class="flow" style="margin-top:.75rem;">
+          <div class="flow-item" style="--item-color:#0d9488;">
+            <span>🗄️</span>
+            <div><strong>MySQL 8.1</strong> — 127.0.0.1:<strong>3307</strong><br>
+            <span style="font-size:.78rem;color:var(--muted)">port 3307（避免與本機 3306 衝突）</span></div>
+          </div>
+          <div class="flow-item" style="--item-color:#0891b2;">
+            <span>🌐</span>
+            <div><strong>phpMyAdmin</strong> — http://localhost:<strong>8080</strong><br>
+            <span style="font-size:.78rem;color:var(--muted)">帳號：root / bda2026root</span></div>
+          </div>
+        </div>
+
+        <h3 style="margin-top:1rem;">⚙️ 環境變數（.env）</h3>
+        <div class="code-block">
+<span class="kw">MYSQL_PORT</span>=<span class="val">3307</span>
+<span class="kw">MYSQL_ROOT_PASSWORD</span>=<span class="val">bda2026root</span>
+<span class="kw">MYSQL_DATABASE</span>=<span class="val">bda2026</span>
+        </div>
+      </div>
+
+      <div>
+        <h3>📋 啟動步驟</h3>
+        <ul class="step-list" style="margin-top:.75rem;">
+          <li>安裝 Docker Desktop</li>
+          <li><code>docker-compose up -d</code> — 背景啟動所有服務</li>
+          <li><code>pip install -r requirements.txt</code> — 安裝 Python 套件</li>
+          <li><code>python verify_db.py</code> — 驗證 4 個資料表筆數正確</li>
+        </ul>
+
+        <div class="info-box green" style="margin-top:1rem;">
+          <strong>✅ 設計亮點：</strong> 所有密碼由 <code>.env</code> 載入，絕不硬編碼在程式碼中。
+          DB_CONFIG 統一管理，每支 script 只 import 一次。
+        </div>
+
+        <h3 style="margin-top:1rem;">🔍 驗證指令</h3>
+        <div class="code-block">python verify_db.py
+<span class="cmt"># ✓ companies:   1,932 rows
+# ✓ stock_prices: 877,699 rows
+# ✓ income_stmt:  14,968 rows
+# ✓ stock_text:   1,125,134 rows</span></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ══════════ STAGE 2 ══════════ -->
+<div id="stage2" class="section">
+  <div class="stage-header" style="--stage-color:#2563eb;">
+    <div class="stage-num">02</div>
+    <div class="stage-info">
+      <h2>選股 + 文章過濾 + 漲跌標記</h2>
+      <p>從 125 萬篇文章中，找出與特定股票相關的文章並標記未來漲跌</p>
+    </div>
+  </div>
+  <div class="stage-body">
+
+    <div class="grid-2">
+      <div>
+        <h3>⚙️ 關鍵參數</h3>
+        <table style="margin-top:.5rem;">
+          <thead><tr><th>參數</th><th>值</th><th>說明</th></tr></thead>
+          <tbody>
+            <tr><td><code>STOCK_UNIVERSE</code></td><td><span class="tag tag-blue">"0050"</span></td><td>台灣 50 成分股（50 支）</td></tr>
+            <tr><td><code>N_DAYS</code></td><td><span class="tag tag-green">1</span></td><td>預測 D+1 交易日漲跌</td></tr>
+            <tr><td><code>RETURN_THRESH</code></td><td><span class="tag tag-yellow">±2%</span></td><td>漲跌幅 ≥ 2% 才標記，以內排除</td></tr>
+            <tr><td><code>MENTION_MIN</code></td><td><span class="tag tag-purple">5,000</span></td><td>被提及文章 ≥ 5000 篇才納入</td></tr>
+          </tbody>
+        </table>
+
+        <h3 style="margin-top:1rem;">📐 標籤公式</h3>
+        <div class="formula">
+price_return = (close<sub>D+1</sub> − close<sub>D</sub>) / close<sub>D</sub> × 100%
+
+label = 1 (bullish)  if price_return ≥ +2%
+label = 0 (bearish)  if price_return ≤ −2%
+        </div>
+        <div class="info-box yellow" style="margin-top:.5rem;">
+          <strong>⚠️ 中立區間排除：</strong> |return| &lt; 2% 的文章不標記、不納入訓練，
+          避免雜訊稀釋模型。
+        </div>
+      </div>
+
+      <div>
+        <h3>🔍 文章–股票配對邏輯</h3>
+        <p style="font-size:.85rem;margin:.5rem 0;">兩種比對方式，任一命中即納入：</p>
+        <div class="flow" style="margin-bottom:.75rem;">
+          <div class="flow-item" style="--item-color:#2563eb;">
+            <span>1️⃣</span>
+            <div><strong>股票代號配對</strong><br>
+            <code style="font-size:.78rem;">regex: (?&lt;!\d)XXXX(?!\d)</code> 比對標題 + 內文</div>
+          </div>
+          <div class="flow-item" style="--item-color:#7c3aed;">
+            <span>2️⃣</span>
+            <div><strong>公司簡稱配對</strong><br>
+            CJK 正規化後做 substring match（移除非中文字元）</div>
+          </div>
+        </div>
+        <div class="code-block">
+<span class="cmt"># match_type 欄位記錄命中方式</span>
+match_type = <span class="val">"code"</span>   <span class="cmt"># 純代號命中</span>
+match_type = <span class="val">"name"</span>   <span class="cmt"># 純名稱命中</span>
+match_type = <span class="val">"both"</span>   <span class="cmt"># 兩者都命中</span>
+        </div>
+
+        <h3 style="margin-top:1rem;">⚡ 效能設計</h3>
+        <table>
+          <thead><tr><th>技術</th><th>說明</th></tr></thead>
+          <tbody>
+            <tr><td>雙連線架構</td><td>unbuffered cursor 串流讀取，另一 cursor 批次寫入</td></tr>
+            <tr><td>CHUNK_SIZE = 5,000</td><td>每次從 MySQL 讀取 5,000 篇，降低記憶體峰值</td></tr>
+            <tr><td>INSERT_BATCH = 1,000</td><td>每 1,000 筆一次性 INSERT，減少 round-trips</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <h3 style="margin-top:1.25rem;">📋 Pipeline 詳細步驟</h3>
+    <ul class="step-list">
+      <li>載入 0050.xlsx → 取得 50 支成分股 company_id</li>
+      <li>SQL 統計各股被提及次數 → 篩選 ≥ 5,000 篇（實際命中少數高討論度股票）</li>
+      <li>建立比對模式字典：代號 regex + CJK 正規化簡稱</li>
+      <li>CREATE TABLE article_labels（若已存在則先 DROP）</li>
+      <li>串流掃描 stock_text 全部 1,125,134 篇文章，逐筆做雙重比對</li>
+      <li>命中時查詢 stock_prices 取得 D 日和 D+N 收盤價，計算 price_return</li>
+      <li>|return| ≥ 2% → 寫入 article_labels；以內排除</li>
+      <li>匯出 stage2_labels.csv + 印出標籤分布報告</li>
+    </ul>
+
+    <div class="card" style="margin-top:1rem;background:#f0fdf4;border-color:#bbf7d0;">
+      <h3 style="color:#15803d;">✅ Stage 2 輸出</h3>
+      <div class="grid-2">
+        <div>
+          <strong>MySQL 資料表</strong>：article_labels<br>
+          <span style="font-size:.83rem;color:var(--muted)">欄位：id / article_no / company_id / post_time / article_date / next_trade_date / close_d / close_d1 / price_return / label / match_type</span>
+        </div>
+        <div>
+          <strong>CSV 檔案</strong>：stage2_labels.csv<br>
+          <span style="font-size:.83rem;color:var(--muted)">92,391 筆有效標記，bullish(1) / bearish(0) 各若干筆</span>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ══════════ STAGE 3 ══════════ -->
+<div id="stage3" class="section">
+  <div class="stage-header" style="--stage-color:#7c3aed;">
+    <div class="stage-num">03</div>
+    <div class="stage-info">
+      <h2>特徵萃取 — CKIP → TF-IDF → Chi²</h2>
+      <p>將中文文章轉換為可供機器學習使用的稀疏數值特徵矩陣</p>
+    </div>
+  </div>
+  <div class="stage-body">
+
+    <div class="grid-2">
+      <div>
+        <h3>⚙️ 關鍵參數</h3>
+        <table style="margin-top:.5rem;">
+          <thead><tr><th>參數</th><th>值</th><th>說明</th></tr></thead>
+          <tbody>
+            <tr><td><code>CKIP_MODEL</code></td><td><span class="tag tag-purple">albert-tiny</span></td><td>輕量繁中模型（快速）</td></tr>
+            <tr><td><code>BATCH_SIZE</code></td><td>256</td><td>CKIP 推論批次大小</td></tr>
+            <tr><td><code>TOP_FEATURES</code></td><td><span class="tag tag-blue">2,000</span></td><td>Chi² 篩選最終特徵數</td></tr>
+            <tr><td><code>MIN_DF</code></td><td>5</td><td>詞彙至少出現 5 篇才保留</td></tr>
+            <tr><td><code>MAX_DF</code></td><td>0.95</td><td>超過 95% 篇章的詞視為無鑑別力</td></tr>
+            <tr><td><code>MAX_VOCAB</code></td><td>50,000</td><td>TF-IDF 字典上限</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div>
+        <h3>📐 核心公式</h3>
+        <p style="font-size:.83rem;margin:.5rem 0;"><strong>TF-IDF：</strong></p>
+        <div class="formula">
+tfidf(t, d) = tf(t,d) × log( N / df(t) )
+
+tf  = 詞 t 在文件 d 出現的頻率
+N   = 語料文件總數
+df  = 包含詞 t 的文件數
+        </div>
+        <p style="font-size:.83rem;margin:.5rem 0;"><strong>Chi²（特徵選擇）：</strong></p>
+        <div class="formula">
+χ²(t, c) = (AD − BC)² × N
+           ─────────────────────
+           (A+B)(C+D)(A+C)(B+D)
+
+A = 包含 t 且屬於 c 類的文件數
+B = 包含 t 但不屬於 c 的文件數
+        </div>
+      </div>
+    </div>
+
+    <h3 style="margin-top:1.25rem;">📋 Pipeline 詳細步驟</h3>
+    <ul class="step-list">
+      <li><strong>載入文章全文</strong>：JOIN article_labels + stock_text，組合 title + '。' + content</li>
+      <li><strong>CKIP 斷詞</strong>：albert-tiny 模型做繁體中文分詞（批次 256 篇），只保留純 CJK 詞且長度 ≥ 2</li>
+      <li><strong>快取機制</strong>：斷詞結果存入 stage3_tokens_cache.pkl，重跑直接讀取跳過推論</li>
+      <li><strong>TF-IDF 向量化</strong>：在全語料（bullish + bearish 合併）上 fit，MIN_DF=5 / MAX_DF=0.95 / MAX_VOCAB=50,000</li>
+      <li><strong>Chi² 特徵選擇</strong>：計算每個詞彙與 label（0/1）的 χ² 分數，取 Top 2,000</li>
+      <li><strong>關鍵字方向分析</strong>：比較 bullish_mean_tfidf vs bearish_mean_tfidf，計算 direction_ratio</li>
+      <li><strong>人工確認檢查點</strong>：印出 Top 30 關鍵字供審核（<code>--skip-checkpoint</code> 可略過）</li>
+      <li><strong>儲存產物</strong>：features.npz / metadata.csv / vectorizer.pkl / keywords.csv</li>
+    </ul>
+
+    <div class="grid-2" style="margin-top:1rem;">
+      <div>
+        <h3>🔑 Top 關鍵字範例（Chi² 排序）</h3>
+        <table>
+          <thead><tr><th>排名</th><th>詞彙</th><th>Chi²</th><th>方向</th></tr></thead>
+          <tbody>
+            <tr class="kw-row-bearish"><td>1</td><td>賠爛</td><td>171.54</td><td><span class="tag tag-red">bearish</span></td></tr>
+            <tr class="kw-row-bearish"><td>2</td><td>交割</td><td>117.27</td><td><span class="tag tag-red">bearish</span></td></tr>
+            <tr class="kw-row-bearish"><td>3</td><td>怎麼辦</td><td>62.51</td><td><span class="tag tag-red">bearish</span></td></tr>
+            <tr class="kw-row-bullish"><td>8</td><td>緯創套</td><td>33.47</td><td><span class="tag tag-green">bullish</span></td></tr>
+            <tr class="kw-row-bullish"><td>11</td><td>買入</td><td>21.80</td><td><span class="tag tag-green">bullish</span></td></tr>
+            <tr class="kw-row-bullish"><td>15</td><td>好強</td><td>19.01</td><td><span class="tag tag-green">bullish</span></td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div>
+        <h3>📦 輸出產物</h3>
+        <table>
+          <thead><tr><th>檔案</th><th>說明</th></tr></thead>
+          <tbody>
+            <tr><td><code>stage3_features.npz</code></td><td>稀疏特徵矩陣 92,391 × <strong>2,000</strong></td></tr>
+            <tr><td><code>stage3_metadata.csv</code></td><td>article_no / company_id / label</td></tr>
+            <tr><td><code>stage3_vectorizer.pkl</code></td><td>TfidfVectorizer + selected_indices（Stage 5 共用）</td></tr>
+            <tr><td><code>stage3_keywords.csv</code></td><td>2,000 詞彙 + chi2 / 方向比</td></tr>
+            <tr><td><code>stage3_tokens_cache.pkl</code></td><td>CKIP 斷詞快取</td></tr>
+          </tbody>
+        </table>
+        <div class="info-box blue" style="margin-top:.75rem;">
+          <strong>💡 重要設計：</strong> TF-IDF 在全語料上 fit（而非分類別），
+          確保詞頻統計不偏向某一類別。Stage 5 沿用同一 vectorizer，特徵空間固定不變。
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ══════════ STAGE 4 ══════════ -->
+<div id="stage4" class="section">
+  <div class="stage-header" style="--stage-color:#ea580c;">
+    <div class="stage-num">04</div>
+    <div class="stage-info">
+      <h2>分類模型訓練與評估</h2>
+      <p>5 種分類器 + 2 種集成投票，時序切割，靜態全量訓練</p>
+    </div>
+  </div>
+  <div class="stage-body">
+
+    <div class="grid-2">
+      <div>
+        <h3>⚙️ 實驗設定</h3>
+        <table style="margin-top:.5rem;">
+          <thead><tr><th>參數</th><th>值</th><th>說明</th></tr></thead>
+          <tbody>
+            <tr><td><code>SPLIT_METHOD</code></td><td><span class="tag tag-blue">chronological</span></td><td>依 article_date 時序切割</td></tr>
+            <tr><td><code>TEST_SIZE</code></td><td>0.2 (20%)</td><td>測試集比例</td></tr>
+            <tr><td><code>USE_CLASS_WEIGHT</code></td><td>False</td><td>不做類別平衡</td></tr>
+            <tr><td>訓練集</td><td>~73,912 筆</td><td>前 80% 時間序列</td></tr>
+            <tr><td>測試集</td><td>~18,479 筆</td><td>後 20% 時間序列</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div>
+        <h3>🔀 時序切割 vs 隨機切割</h3>
+        <div class="info-box blue">
+          <strong>選用 chronological（時序）切割</strong>，因為：
+          <ul style="margin-top:.4rem;padding-left:1.2rem;font-size:.85rem;">
+            <li>避免未來資訊洩漏（look-ahead bias）</li>
+            <li>模擬真實交易情境：用過去預測未來</li>
+            <li>隨機切割會讓模型「偷看」未來文章，準確率虛高</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+
+    <!-- Models -->
+    <h3 style="margin-top:1.25rem;">🤖 五種分類器設定</h3>
+    <div class="grid-2" style="margin-top:.75rem;gap:1rem;">
+
+      <div class="card" style="border-left:4px solid #2563eb;">
+        <h3 style="color:#2563eb;">k-NN（K 近鄰）</h3>
+        <table>
+          <tr><th>參數</th><th>值</th></tr>
+          <tr><td>n_neighbors</td><td>7</td></tr>
+          <tr><td>metric</td><td>cosine（餘弦相似度）</td></tr>
+          <tr><td>algorithm</td><td>brute（稀疏矩陣必用）</td></tr>
+          <tr><td>weights</td><td>distance（距離加權）</td></tr>
+        </table>
+        <div class="formula" style="margin-top:.5rem;font-size:.8rem;">
+距離 = 1 − cos(A, B) = 1 − (A·B)/(|A||B|)
+        </div>
+      </div>
+
+      <div class="card" style="border-left:4px solid #16a34a;">
+        <h3 style="color:#16a34a;">Complement Naive Bayes（CNB）</h3>
+        <table>
+          <tr><th>參數</th><th>值</th></tr>
+          <tr><td>alpha（Laplace 平滑）</td><td>0.1</td></tr>
+        </table>
+        <div class="formula" style="margin-top:.5rem;font-size:.8rem;">
+CNB：對每類別建立「補集」機率
+P(c|d) ∝ Σ log P(t | ¬c)（反向建模）
+→ 比標準 NB 更適合不均衡文字分類
+        </div>
+      </div>
+
+      <div class="card" style="border-left:4px solid #dc2626;">
+        <h3 style="color:#dc2626;">Linear SVC（支援向量機）</h3>
+        <table>
+          <tr><th>參數</th><th>值</th></tr>
+          <tr><td>C（正則化強度倒數）</td><td>1.0</td></tr>
+          <tr><td>max_iter</td><td>2,000</td></tr>
+          <tr><td>機率校準</td><td>CalibratedClassifierCV (cv=5)</td></tr>
+        </table>
+        <div class="formula" style="margin-top:.5rem;font-size:.8rem;">
+目標：max margin = 2/||w||
+加 CalibratedClassifierCV → 提供 predict_proba()
+        </div>
+      </div>
+
+      <div class="card" style="border-left:4px solid #ca8a04;">
+        <h3 style="color:#ca8a04;">Decision Tree（決策樹）</h3>
+        <table>
+          <tr><th>參數</th><th>值</th></tr>
+          <tr><td>max_depth</td><td>20</td></tr>
+          <tr><td>min_samples_leaf</td><td>10</td></tr>
+          <tr><td>criterion</td><td>gini</td></tr>
+        </table>
+        <div class="formula" style="margin-top:.5rem;font-size:.8rem;">
+Gini = 1 − Σ pᵢ²
+（各節點最小化 Gini 雜質度分裂）
+        </div>
+      </div>
+
+      <div class="card" style="border-left:4px solid #7c3aed;grid-column:span 2;">
+        <h3 style="color:#7c3aed;">Random Forest（隨機森林）</h3>
+        <div class="grid-2">
+          <table>
+            <tr><th>參數</th><th>值</th></tr>
+            <tr><td>n_estimators</td><td>200 棵樹</td></tr>
+            <tr><td>max_depth</td><td>20</td></tr>
+            <tr><td>min_samples_leaf</td><td>5</td></tr>
+            <tr><td>max_features</td><td>sqrt（每次取 √2000 ≈ 45 個特徵）</td></tr>
+          </table>
+          <div class="formula" style="font-size:.8rem;">
+每棵樹訓練於 bootstrap 樣本
+隨機選取 sqrt(n_features) 做節點分裂
+最終預測 = 多數決（hard vote across 200 trees）
+→ 降低方差，提升泛化能力
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Ensemble -->
+    <h3 style="margin-top:1.25rem;">🗳️ 集成投票（Ensemble）</h3>
+    <div class="grid-2">
+      <div class="card">
+        <h3>Hard Vote（多數決）</h3>
+        <div class="formula">
+投票 = mode( kNN, NB, SVM, DT, RF )
+票數多的類別勝出
+平票時取第一個模型的預測
+        </div>
+      </div>
+      <div class="card">
+        <h3>Soft Vote（機率平均）</h3>
+        <div class="formula">
+P(class|d) = (1/N) × Σ P_model(class|d)
+→ 各模型 predict_proba() 平均後取 argmax
+→ SVM 需 CalibratedClassifierCV 才有機率
+        </div>
+      </div>
+    </div>
+
+    <!-- Results -->
+    <h3 style="margin-top:1.25rem;">📊 Stage 4 評估結果（測試集，靜態全量）</h3>
+    <table>
+      <thead>
+        <tr>
+          <th>模型</th><th>準確率</th><th>Precision(macro)</th><th>Recall(macro)</th><th>F1(macro)</th><th>TP</th><th>FP</th><th>FN</th><th>TN</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr><td>kNN</td><td>52.31%</td><td>52.12%</td><td>52.15%</td><td>52.07%</td><td>5,480</td><td>4,088</td><td>4,725</td><td>4,186</td></tr>
+        <tr class="highlight-row"><td>NB (CNB)</td><td class="best">58.53%</td><td>58.09%</td><td>58.10%</td><td>58.09%</td><td>6,354</td><td>3,812</td><td>3,851</td><td>4,462</td></tr>
+        <tr class="highlight-row"><td>SVM</td><td class="best">58.84%</td><td>58.04%</td><td>57.64%</td><td>57.54%</td><td>7,052</td><td>4,453</td><td>3,153</td><td>3,821</td></tr>
+        <tr><td>Decision Tree</td><td>54.29%</td><td>51.27%</td><td>50.67%</td><td>45.60%</td><td>8,708</td><td>6,950</td><td>1,497</td><td>1,324</td></tr>
+        <tr><td>Random Forest</td><td>54.55%</td><td>52.28%</td><td>51.52%</td><td>48.46%</td><td>8,218</td><td>6,411</td><td>1,987</td><td>1,863</td></tr>
+        <tr><td>Ensemble Hard</td><td>57.62%</td><td>56.59%</td><td>55.47%</td><td>54.44%</td><td>7,765</td><td>5,391</td><td>2,440</td><td>2,883</td></tr>
+        <tr><td>Ensemble Soft</td><td>54.64%</td><td>53.83%</td><td>53.75%</td><td>53.72%</td><td>6,351</td><td>4,528</td><td>3,854</td><td>3,746</td></tr>
+      </tbody>
+    </table>
+
+    <div class="bar-chart" style="margin-top:1rem;">
+      <div class="bar-row">
+        <div class="bar-label">SVM</div>
+        <div class="bar-track"><div class="bar-fill" style="width:58.84%;background:#dc2626;">58.84%</div></div>
+        <div class="bar-val" style="color:#dc2626;">58.84%</div>
+      </div>
+      <div class="bar-row">
+        <div class="bar-label">CNB</div>
+        <div class="bar-track"><div class="bar-fill" style="width:58.53%;background:#16a34a;">58.53%</div></div>
+        <div class="bar-val" style="color:#16a34a;">58.53%</div>
+      </div>
+      <div class="bar-row">
+        <div class="bar-label">Ensemble Hard</div>
+        <div class="bar-track"><div class="bar-fill" style="width:57.62%;background:#2563eb;">57.62%</div></div>
+        <div class="bar-val" style="color:#2563eb;">57.62%</div>
+      </div>
+      <div class="bar-row">
+        <div class="bar-label">Ensemble Soft</div>
+        <div class="bar-track"><div class="bar-fill" style="width:54.64%;background:#0d9488;">54.64%</div></div>
+        <div class="bar-val" style="color:#0d9488;">54.64%</div>
+      </div>
+      <div class="bar-row">
+        <div class="bar-label">RF</div>
+        <div class="bar-track"><div class="bar-fill" style="width:54.55%;background:#7c3aed;">54.55%</div></div>
+        <div class="bar-val" style="color:#7c3aed;">54.55%</div>
+      </div>
+      <div class="bar-row">
+        <div class="bar-label">DT</div>
+        <div class="bar-track"><div class="bar-fill" style="width:54.29%;background:#ca8a04;">54.29%</div></div>
+        <div class="bar-val" style="color:#ca8a04;">54.29%</div>
+      </div>
+      <div class="bar-row">
+        <div class="bar-label">kNN</div>
+        <div class="bar-track"><div class="bar-fill" style="width:52.31%;background:#64748b;">52.31%</div></div>
+        <div class="bar-val" style="color:#64748b;">52.31%</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ══════════ STAGE 5 ══════════ -->
+<div id="stage5" class="section">
+  <div class="stage-header" style="--stage-color:#16a34a;">
+    <div class="stage-num">05</div>
+    <div class="stage-info">
+      <h2>滾動回測（Rolling Backtest）</h2>
+      <p>逐日移動視窗重新訓練 → 不出手機制 → 出手準確率評估</p>
+    </div>
+  </div>
+  <div class="stage-body">
+
+    <div class="grid-2">
+      <div>
+        <h3>⚙️ 回測參數</h3>
+        <table style="margin-top:.5rem;">
+          <thead><tr><th>參數</th><th>值</th><th>說明</th></tr></thead>
+          <tbody>
+            <tr><td><code>WINDOW_DAYS</code></td><td><span class="tag tag-blue">30</span></td><td>訓練視窗（日曆天）</td></tr>
+            <tr><td><code>BALANCE_THRESH</code></td><td><span class="tag tag-yellow">0.35</span></td><td>情緒平衡門檻，見下方說明</td></tr>
+            <tr><td><code>MIN_ARTICLES</code></td><td><span class="tag tag-green">5</span></td><td>單股單日最少篇數</td></tr>
+            <tr><td><code>MIN_TRAIN_SAMPLES</code></td><td>100</td><td>全局最少訓練筆數</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div>
+        <h3>🔢 情緒平衡公式</h3>
+        <div class="formula">
+bullish_ratio = (當日預測為 bullish 的篇數) / (當日該股總篇數)
+
+出手條件：
+  bullish_ratio > 0.85  → 預測漲（高度看漲）
+  bullish_ratio < 0.15  → 預測跌（高度看跌）
+  0.15 ≤ ratio ≤ 0.85  → 不出手（情緒不明）
+
+等價：|bullish_ratio − 0.5| ≥ 0.35 才出手
+        </div>
+      </div>
+    </div>
+
+    <h3 style="margin-top:1.25rem;">🚦 不出手機制（優先順序）</h3>
+    <div class="info-box yellow" style="margin-bottom:.75rem;">
+      規則依序套用，只要觸發前面的規則就不再往下判斷（模型無關）
+    </div>
+    <div class="flow">
+      <div class="flow-item" style="--item-color:#dc2626;">
+        <span>❶</span>
+        <div>
+          <strong>insufficient_train</strong> — 全局訓練資料 &lt; 100 筆 → 整天所有股票跳過<br>
+          <span style="font-size:.78rem;color:var(--muted)">滾動視窗初期資料不足，不可靠</span>
+        </div>
+      </div>
+      <div class="flow-arrow">▼</div>
+      <div class="flow-item" style="--item-color:#ea580c;">
+        <span>❷</span>
+        <div>
+          <strong>unseen_stock</strong> — 此股票在訓練視窗內從未出現 → 不出手<br>
+          <span style="font-size:.78rem;color:var(--muted)">模型未見過此股特徵，預測不可信</span>
+        </div>
+      </div>
+      <div class="flow-arrow">▼</div>
+      <div class="flow-item" style="--item-color:#ca8a04;">
+        <span>❸</span>
+        <div>
+          <strong>low_article_count</strong> — 當日篇數 &lt; 動態門檻（avg_daily × 1 倍）且 &lt; 5 篇 → 不出手<br>
+          <span style="font-size:.78rem;color:var(--muted)">動態門檻 = stock_train_count / 30（固定分母）</span>
+        </div>
+      </div>
+      <div class="flow-arrow">▼</div>
+      <div class="flow-item" style="--item-color:#16a34a;">
+        <span>❹</span>
+        <div>
+          <strong>balance</strong>（每模型獨立）— |bullish_ratio − 0.5| &lt; 0.35 → 不出手<br>
+          <span style="font-size:.78rem;color:var(--muted)">情緒太中性，無明確方向</span>
+        </div>
+      </div>
+    </div>
+
+    <h3 style="margin-top:1.25rem;">📋 滾動回測詳細步驟</h3>
+    <ul class="step-list">
+      <li>載入 stage3_features.npz、stage3_metadata.csv、stage2_labels.csv（含 article_date）</li>
+      <li>取得所有唯一交易日期，排序後逐日迭代</li>
+      <li>對每個預測日 D：取 [D − 30天, D) 的文章為訓練集，D 當日文章為測試集</li>
+      <li>訓練集 &lt; 100 筆 → 跳過整天（insufficient_train）</li>
+      <li>對每支股票：檢查訓練視窗內是否出現過（unseen_stock）</li>
+      <li>計算該股動態篇數門檻：avg_daily = train_count / 30</li>
+      <li>當日篇數 &lt; max(avg_daily, 5) → 跳過（low_article_count）</li>
+      <li>用當日訓練好的模型對該股 D 日文章逐篇預測 → 計算 bullish_ratio</li>
+      <li>|ratio − 0.5| &lt; 0.35 → 不出手（balance）；否則出手並記錄預測方向</li>
+      <li>比對 D+1 實際漲跌，統計出手準確率</li>
+      <li>集成：hard vote = mode 各模型預測；soft vote = 平均 predict_proba</li>
+      <li>輸出三份 CSV：逐日預測 / 回測摘要 / 混淆矩陣</li>
+    </ul>
+
+    <!-- Stage 5 results -->
+    <h3 style="margin-top:1.25rem;">📊 Stage 5 回測結果</h3>
+    <div class="info-box blue" style="margin-bottom:.75rem;display:flex;align-items:center;gap:.75rem;">
+      <span style="font-size:1.2rem;">🔍</span>
+      <span>想看<strong>單一股票</strong>的混淆矩陣與出手率嗎？
+        <a href="stage5_per_stock.html" target="_blank"
+           style="color:#1d4ed8;font-weight:700;text-decoration:underline;">
+          → 開啟單股回測分析頁面
+        </a>（含下拉選股 + 出手率綠色進度條）
+      </span>
+    </div>
+    <table>
+      <thead>
+        <tr>
+          <th>模型</th>
+          <th>出手率</th>
+          <th>出手準確率</th>
+          <th>出手次數</th>
+          <th>總次數</th>
+          <th>情緒平衡跳過</th>
+          <th>篇數不足跳過</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr><td>kNN</td><td>10.55%</td><td class="best">56.42%</td><td>335</td><td>3,175</td><td>2,459</td><td>269</td></tr>
+        <tr class="highlight-row"><td>CNB (NB)</td><td>14.77%</td><td class="best">63.33%</td><td>469</td><td>3,175</td><td>2,325</td><td>269</td></tr>
+        <tr><td>SVM</td><td>46.46%</td><td>50.03%</td><td>1,475</td><td>3,175</td><td>1,319</td><td>269</td></tr>
+        <tr><td>Decision Tree</td><td>30.61%</td><td class="warn">48.46%</td><td>972</td><td>3,175</td><td>1,822</td><td>269</td></tr>
+        <tr><td>Random Forest</td><td>56.00%</td><td>50.34%</td><td>1,778</td><td>3,175</td><td>1,016</td><td>269</td></tr>
+        <tr><td>Ensemble Hard</td><td>33.83%</td><td>55.03%</td><td>1,074</td><td>3,175</td><td>1,720</td><td>269</td></tr>
+        <tr><td>Ensemble Soft</td><td class="warn">0%</td><td>—</td><td>0</td><td>3,175</td><td>2,794</td><td>269</td></tr>
+      </tbody>
+    </table>
+
+    <div class="info-box blue" style="margin-top:.75rem;">
+      <strong>📌 出手準確率 vs 全量準確率：</strong> Stage 4 靜態訓練 NB 準確率 58.5%，
+      Stage 5 滾動回測 NB 出手準確率達 <strong>63.33%</strong>（不出手機制有效過濾低信心預測）。
+      但出手率僅 14.77%，意味每 100 個股票–日配對中只有約 15 次出手。
+    </div>
+  </div>
+</div>
+
+<!-- ══════════ RESULTS ══════════ -->
+<div id="results" class="section">
+  <div class="section-title"><span class="icon">🏆</span>執行成果彙整</div>
+
+  <div class="grid-4">
+    <div class="stat-box">
+      <div class="val" style="color:#16a34a;">63.3%</div>
+      <div class="lbl">NB 回測出手準確率<br>（最佳模型）</div>
+    </div>
+    <div class="stat-box">
+      <div class="val" style="color:#2563eb;">58.8%</div>
+      <div class="lbl">SVM 靜態測試準確率<br>（Stage 4 最高）</div>
+    </div>
+    <div class="stat-box">
+      <div class="val" style="color:#7c3aed;">92,391</div>
+      <div class="lbl">有效標記文章<br>（±2% 閾值後）</div>
+    </div>
+    <div class="stat-box">
+      <div class="val" style="color:#ea580c;">2,000</div>
+      <div class="lbl">Chi² 選出特徵維度<br>（from 50,000 vocab）</div>
+    </div>
+  </div>
+
+  <div class="card" style="margin-top:1rem;">
+    <h3>📁 所有產出檔案</h3>
+    <table>
+      <thead><tr><th>Stage</th><th>檔案</th><th>內容</th></tr></thead>
+      <tbody>
+        <tr><td>2</td><td>stage2_labels.csv</td><td>92,391 筆文章–股票標記（article_no / company_id / label / price_return...）</td></tr>
+        <tr><td>3</td><td>stage3_features.npz</td><td>稀疏特徵矩陣 92,391 × 2,000</td></tr>
+        <tr><td>3</td><td>stage3_metadata.csv</td><td>每列的 article_no / company_id / label</td></tr>
+        <tr><td>3</td><td>stage3_vectorizer.pkl</td><td>TF-IDF vectorizer + chi² selected_indices（Stage 5 共用）</td></tr>
+        <tr><td>3</td><td>stage3_keywords.csv</td><td>2,000 關鍵字 + chi² 分數 + 方向</td></tr>
+        <tr><td>4</td><td>stage4_models.pkl</td><td>5 個訓練好的模型物件（dict）</td></tr>
+        <tr><td>4</td><td>stage4_results.csv</td><td>各模型 accuracy / precision / recall / F1</td></tr>
+        <tr><td>4</td><td>stage4_confusion_matrices.csv</td><td>中文標籤混淆矩陣</td></tr>
+        <tr><td>5</td><td>stage5_daily_predictions.csv</td><td>逐 (日期 × 股票 × 模型) 出手與否 / 預測 / 實際</td></tr>
+        <tr><td>5</td><td>stage5_backtest_summary.csv</td><td>各模型出手率 / 出手準確率 / 跳過統計</td></tr>
+        <tr><td>5</td><td>stage5_confusion_matrices.csv</td><td>各模型 × 各股票 TP/FP/FN/TN（含 ALL 彙總）</td></tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<!-- ══════════ FINDINGS ══════════ -->
+<div id="findings" class="section">
+  <div class="section-title"><span class="icon">🔍</span>主要發現 & 結論</div>
+
+  <div class="grid-2">
+    <div class="card" style="border-left:4px solid #16a34a;">
+      <h3 style="color:#16a34a;">✅ 正面發現</h3>
+      <ul style="padding-left:1.2rem;font-size:.87rem;line-height:2;">
+        <li><strong>NB 在回測中最亮眼</strong>：出手準確率 63.33%，遠超過 Stage 4 靜態評估的 58.53%，顯示不出手機制確實有效篩選高信心預測</li>
+        <li><strong>不出手機制有效</strong>：kNN 靠低出手率（10.55%）達到 56.42% 出手準確率，勝過整體隨機猜測（約 50%）</li>
+        <li><strong>Chi² 關鍵字直觀</strong>：「賠爛」「怎麼辦」→ bearish；「買入」「好強」→ bullish，語義合理</li>
+        <li><strong>Ensemble Hard 表現穩定</strong>：Stage 4 第三高（57.62%），回測出手準確率 55.03%，出手率 33.83%（平衡性最佳）</li>
+        <li><strong>時序切割設計正確</strong>：避免 look-ahead bias，回測結果可信</li>
+      </ul>
+    </div>
+
+    <div class="card" style="border-left:4px solid #dc2626;">
+      <h3 style="color:#dc2626;">⚠️ 限制 & 問題</h3>
+      <ul style="padding-left:1.2rem;font-size:.87rem;line-height:2;">
+        <li><strong>Ensemble Soft 完全失效</strong>：出手率 0%，所有預測的 bullish_ratio 都落在 [0.15, 0.85] 之間（機率平均後過於保守）</li>
+        <li><strong>DT / RF 整體偏漲</strong>：TP 極高但 TN 很低，大量 FP，顯示過度預測漲勢</li>
+        <li><strong>SVM 回測準確率僅 50%</strong>：靜態 58.8% 在滾動重訓練下大幅下降，泛化能力弱</li>
+        <li><strong>出手率 vs 準確率取捨</strong>：高信心門檻（BALANCE_THRESH=0.35）讓出手率很低，實際可交易次數有限</li>
+        <li><strong>特徵固定不更新</strong>：Stage 5 沿用 Stage 3 的 TF-IDF vectorizer，新出現的詞彙無法納入</li>
+        <li><strong>2% 閾值排除中立區間</strong>：損失大量「震盪」情境的樣本</li>
+      </ul>
+    </div>
+  </div>
+
+  <div class="card" style="margin-top:1rem;border-left:4px solid #7c3aed;">
+    <h3 style="color:#7c3aed;">💡 模型選擇建議</h3>
+    <table>
+      <thead><tr><th>目標</th><th>推薦模型</th><th>理由</th></tr></thead>
+      <tbody>
+        <tr>
+          <td>最高出手準確率</td>
+          <td><strong>CNB (NB)</strong> <span class="tag tag-green">63.33%</span></td>
+          <td>情緒平衡篩選後，低出手但精準；CNB 對 TF-IDF 特徵天然適配</td>
+        </tr>
+        <tr>
+          <td>出手率與準確率兼顧</td>
+          <td><strong>Ensemble Hard</strong> <span class="tag tag-blue">55.03% / 33.83%</span></td>
+          <td>多模型投票降低單一模型偏差，出手次數較多</td>
+        </tr>
+        <tr>
+          <td>高頻交易（追求出手率）</td>
+          <td><strong>RF</strong> <span class="tag tag-purple">56% 出手率</span></td>
+          <td>出手率最高，但準確率僅 50.34%，幾乎無優勢</td>
+        </tr>
+        <tr>
+          <td>不建議</td>
+          <td><span class="tag tag-red">DT / Ensemble Soft</span></td>
+          <td>DT 回測準確率 &lt; 50%；Soft 完全不出手</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="card" style="margin-top:1rem;background:#f0f9ff;border-left:4px solid #0284c7;">
+    <h3 style="color:#0284c7;">🚀 未來改進方向</h3>
+    <div class="grid-2">
+      <ul style="padding-left:1.2rem;font-size:.87rem;line-height:2.1;">
+        <li>改用 GPU 加速 CKIP（bert-base 替換 albert-tiny）</li>
+        <li>滾動更新 TF-IDF vectorizer（目前固定不動）</li>
+        <li>加入財報數據（income_stmt）做多模態特徵融合</li>
+        <li>調整 BALANCE_THRESH（0.35 → 0.30）提高出手率</li>
+      </ul>
+      <ul style="padding-left:1.2rem;font-size:.87rem;line-height:2.1;">
+        <li>嘗試 BERT-based 文本分類（端到端 fine-tune）</li>
+        <li>擴展股票池至全部 1,932 支（目前僅 0050）</li>
+        <li>引入交易量、技術指標作為輔助特徵</li>
+        <li>考慮交易成本後的淨報酬回測</li>
+      </ul>
+    </div>
+  </div>
+</div>
+
+</div><!-- /container -->
+
+<footer>
+  台股社群情緒預測系統 — 大數據分析專案 2026<br>
+  PTT / Dcard / Mobile01 / Yahoo Finance × CKIP × TF-IDF × Chi² × Rolling Backtest
+</footer>
+
+</body>
+</html>
